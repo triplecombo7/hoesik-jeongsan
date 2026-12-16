@@ -36,14 +36,16 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 .btn{min-height:48px;padding:0 18px;border:0;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{display:inline-flex;align-items:center;gap:2px;padding-left:14px;border:1px solid var(--line);border-radius:22px;background:var(--card)}
-.chip button{min-width:40px;min-height:40px;border:0;background:none;color:var(--mute);font-size:18px}
+.chip{min-height:44px;padding:0 14px;font-weight:500}
+.lbl{font-size:14px;color:var(--mute);margin:14px 0 0}
+.x{min-width:44px;min-height:44px;border:0;background:none;color:var(--mute);font-size:20px}
+.cnt{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 0;font-weight:700}
+.cnt small{font-weight:400;color:var(--mute);font-size:13px}
+.empty{padding:14px 0;color:var(--mute);font-size:14px;border-bottom:1px solid var(--line)}
 </style>
 <h1>차수별 회식 정산</h1>
-<p class="sub">음식값은 그 차수 참여자 모두, 술값은 그 차수에 마신 사람만 나눠 냅니다.</p>
-
-<h2>참여자</h2>
-<form class="add" id="addf"><input id="newname" placeholder="이름 입력" autocomplete="off" maxlength="12"><button class="btn">추가</button></form>
-<div class="chips" id="people"></div>
+<p class="sub">음식값은 그 차수 참여자 모두, 술값은 그 차수에 마신 사람만 나눠 냅니다. 차수마다 인원을 따로 추가하고 뺄 수 있습니다.</p>
+<p class="sample" id="samplenote2"></p>
 
 <style>
 .tabs{display:flex;gap:4px;margin-top:4px;overflow-x:auto}
@@ -141,13 +143,22 @@ const tx=[];let a=0,b=0;while(a<db.length&&b<cr.length){const m=Math.min(db[a].v
 return{per,owe,paid,bal,tx}};
 const nm=id=>(S.people.find(p=>p.id===id)||{name:'?'}).name;
 
-const drawPeople=()=>{$('people').innerHTML=S.people.length?S.people.map(p=>`<span class="chip">${esc(p.name)}<button data-del="${p.id}" aria-label="${esc(p.name)} 삭제">×</button></span>`).join(''):'<span class="sample">참여자를 먼저 추가하세요.</span>';$('samplenote').hidden=!S.sample};
+const drawPeople=()=>{$('samplenote').hidden=!S.sample;$('samplenote2').textContent=S.sample?'지금 보이는 이름과 금액은 예시입니다.':''};
+const inRound=(k,id)=>!!S.rounds[k].att[id];
+const prune=()=>{const gone=S.people.filter(p=>!S.rounds.some(r=>r.att[p.id])).map(p=>p.id);if(!gone.length)return;
+S.people=S.people.filter(p=>!gone.includes(p.id));S.rounds.forEach(r=>gone.forEach(id=>{delete r.att[id];delete r.drk[id];if(r.payer===id)r.payer=''}))};
+const joinFrom=(k,id)=>{for(let i=k;i<S.rounds.length;i++)S.rounds[i].att[id]=true};
+const leaveFrom=(k,id)=>{for(let i=k;i<S.rounds.length;i++){S.rounds[i].att[id]=false;S.rounds[i].drk[id]=false}};
 const drawTabs=()=>{$('tabs').innerHTML=S.rounds.map((r,i)=>`<button role="tab" data-tab="${i}" aria-selected="${i===cur}">${i+1}차</button>`).join('')+(S.rounds.length<6?'<button class="plus" id="addr" aria-label="차수 추가">＋</button>':'')};
 const drawRound=()=>{const r=S.rounds[cur];
 $('round').innerHTML=`<div class="g2"><div><label for="food">음식 합계</label><input id="food" class="num" type="number" inputmode="numeric" min="0" value="${r.food||''}" placeholder="0"></div>
 <div><label for="drink">술 합계</label><input id="drink" class="num" type="number" inputmode="numeric" min="0" value="${r.drink||''}" placeholder="0"></div></div>
 <label for="payer">결제한 사람</label><select id="payer"><option value="">선택</option>${S.people.map(p=>`<option value="${p.id}"${p.id===r.payer?' selected':''}>${esc(p.name)}</option>`).join('')}</select>
-<ul class="ppl">${S.people.map(p=>{const a=!!r.att[p.id],d=a&&!!r.drk[p.id];return `<li><span>${esc(p.name)}</span><button class="tg" data-att="${p.id}" aria-pressed="${a}">${a?'참여':'불참'}</button><button class="tg d" data-drk="${p.id}" aria-pressed="${d}"${a?'':' disabled'}>${d?'술 O':'술 X'}</button></li>`}).join('')}</ul>
+${(()=>{const mem=S.people.filter(p=>r.att[p.id]),oth=S.people.filter(p=>!r.att[p.id]);
+return `<p class="cnt"><span>${cur+1}차 참여자 ${mem.length}명</span><small>× 누르면 ${cur+1}차${cur<S.rounds.length-1?'부터':''} 빠짐</small></p>
+<ul class="ppl">${mem.length?mem.map(p=>{const d=!!r.drk[p.id];return `<li><span>${esc(p.name)}</span><button class="tg d" data-drk="${p.id}" aria-pressed="${d}">${d?'술 O':'술 X'}</button><button class="x" data-out="${p.id}" aria-label="${esc(p.name)} 빼기">×</button></li>`}).join(''):`<li class="empty">${cur===0?'이름을 추가하세요. 1차 인원은 이후 차수로 이어집니다.':'아직 참여자가 없습니다.'}</li>`}</ul>
+<form class="add" id="addf" style="margin-top:12px"><input id="newname" placeholder="${cur===0?'이름 입력':(cur+1)+'차부터 합류한 사람'}" autocomplete="off" maxlength="12"><button class="btn">추가</button></form>
+${oth.length?`<p class="lbl">다른 차수 인원 다시 넣기</p><div class="chips">${oth.map(p=>`<button class="chip" data-back="${p.id}">＋ ${esc(p.name)}</button>`).join('')}</div>`:''}`})()}
 <div id="rinfo"></div>${S.rounds.length>1?`<button class="rm" id="rmr">${cur+1}차 삭제</button>`:''}`;
 drawInfo()};
 const drawInfo=()=>{const x=calc().per[cur],r=S.rounds[cur];
@@ -162,20 +173,22 @@ return `<div class="pc"><div class="top"><span class="nm">${esc(p.name)}</span><
 $('tx').innerHTML=c.tx.length?c.tx.map(t=>`<li class="num"><span>${esc(nm(t.from))} → ${esc(nm(t.to))}</span><b>${won(t.v)}</b></li>`).join(''):'<li><span>보낼 돈이 없습니다.</span></li>'};
 const all=()=>{drawPeople();drawTabs();drawRound();drawRes();save()};
 
-$('addf').addEventListener('submit',e=>{e.preventDefault();const n=$('newname').value.trim();if(!n)return;
-if(S.people.some(p=>p.name===n)){toast('같은 이름이 있습니다');return}
-const id='p'+(S.seq++);S.people.push({id,name:n});S.rounds.forEach(r=>r.att[id]=true);S.sample=false;$('newname').value='';all();$('newname').focus()});
-$('people').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const id=b.dataset.del;
-S.people=S.people.filter(p=>p.id!==id);S.rounds.forEach(r=>{delete r.att[id];delete r.drk[id];if(r.payer===id)r.payer=''});all()});
+$('round').addEventListener('submit',e=>{if(e.target.id!=='addf')return;e.preventDefault();const n=$('newname').value.trim();if(!n)return;
+const ex=S.people.find(p=>p.name===n);
+if(ex){if(inRound(cur,ex.id)){toast('이미 이 차수에 있습니다');return}joinFrom(cur,ex.id)}
+else{const id='p'+(S.seq++);S.people.push({id,name:n});joinFrom(cur,id)}
+S.sample=false;all();$('newname').focus()});
 $('tabs').addEventListener('click',e=>{const t=e.target.closest('[data-tab]');if(t){cur=+t.dataset.tab;drawTabs();drawRound();return}
-if(e.target.closest('#addr')){S.rounds.push({food:0,drink:0,payer:'',att:Object.fromEntries(S.people.map(p=>[p.id,true])),drk:{}});cur=S.rounds.length-1;all()}});
+if(e.target.closest('#addr')){const prev=S.rounds[S.rounds.length-1];S.rounds.push({food:0,drink:0,payer:'',att:Object.fromEntries(S.people.filter(p=>prev.att[p.id]).map(p=>[p.id,true])),drk:{}});cur=S.rounds.length-1;all()}});
 $('round').addEventListener('input',e=>{const r=S.rounds[cur],t=e.target;
 if(t.id==='food'||t.id==='drink'){r[t.id]=Math.max(0,Math.round(+t.value||0))}else if(t.id==='payer'){r.payer=t.value}else return;
 drawInfo();drawRes();save()});
-$('round').addEventListener('click',e=>{const r=S.rounds[cur];const a=e.target.closest('[data-att]'),d=e.target.closest('[data-drk]');
-if(a){const id=a.dataset.att;r.att[id]=!r.att[id];if(!r.att[id])r.drk[id]=false}else if(d){const id=d.dataset.drk;r.drk[id]=!r.drk[id]}
-else if(e.target.closest('#rmr')){if(!confirmRm){confirmRm=true;e.target.textContent='한 번 더 누르면 삭제';setTimeout(()=>{confirmRm=false;const b=$('rmr');if(b)b.textContent=(cur+1)+'차 삭제'},2500);return}
-confirmRm=false;S.rounds.splice(cur,1);cur=Math.max(0,cur-1)}else return;all()});
+$('round').addEventListener('click',e=>{const r=S.rounds[cur];const d=e.target.closest('[data-drk]'),o=e.target.closest('[data-out]'),b=e.target.closest('[data-back]');
+if(d){const id=d.dataset.drk;r.drk[id]=!r.drk[id]}
+else if(o){leaveFrom(cur,o.dataset.out);prune()}
+else if(b){joinFrom(cur,b.dataset.back)}
+else if(e.target.closest('#rmr')){if(!confirmRm){confirmRm=true;e.target.textContent='한 번 더 누르면 삭제';setTimeout(()=>{confirmRm=false;const x=$('rmr');if(x)x.textContent=(cur+1)+'차 삭제'},2500);return}
+confirmRm=false;S.rounds.splice(cur,1);cur=Math.max(0,cur-1);prune()}else return;all()});
 let confirmRm=false,confirmReset=false;
 $('reset').addEventListener('click',e=>{if(!confirmReset){confirmReset=true;e.target.textContent='한 번 더 누르면 초기화';setTimeout(()=>{confirmReset=false;e.target.textContent='전체 초기화'},2500);return}
 confirmReset=false;e.target.textContent='전체 초기화';S=blank();cur=0;all();toast('초기화했습니다')});
