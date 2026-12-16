@@ -286,27 +286,87 @@ const t=e.target.closest('[data-tx]');if(!t)return;const k=t.dataset.tx;if(S.don
 const copy=(txt,msg)=>{if(!navigator.clipboard){toast('복사가 지원되지 않습니다');return}navigator.clipboard.writeText(txt).then(()=>toast(msg)).catch(()=>toast('복사가 막혔습니다'))};
 
 /* 공유 */
-const summary=()=>{const c=calc();const L=[`[${S.title||'회식'} 정산] ${S.date}`,`총 ${won(c.total)}`,''];
-S.rounds.forEach((r,k)=>{if(r.food||r.drink)L.push(`${k+1}차: 음식 ${won(r.food)} / 술 ${won(r.drink)} (결제 ${r.payer?nm(r.payer):'-'})`)});
-L.push('','[1인별 부담]');S.people.forEach(p=>L.push(`${p.name}: ${won(c.owe[p.id])}`));
-L.push('','[송금]');if(c.tx.length)c.tx.forEach(t=>{const ac=person(t.to).acct;L.push(`${nm(t.from)} → ${nm(t.to)} ${won(t.v)}${S.done[txKey(t)]?' (완료)':''}`);if(ac)L.push(`  └ ${ac}`)});else L.push('없음');
+const fmt=n=>Math.round(n).toLocaleString('ko-KR');
+const roundNotes=(r,x)=>{const out=[];const nd=x.att.filter(i=>!x.drk.includes(i));
+if(r.drink&&nd.length)out.push('술 안 마심: '+nd.map(nm).join(', '));
+if(r.wOn){const ws=x.att.filter(i=>(r.w[i]??1)!==1).map(i=>`${nm(i)} ${r.w[i]}배`);if(ws.length)out.push('배율: '+ws.join(', ')+' (나머지 1배)')}
+return out};
+const summary=()=>{const c=calc();const L=[`[${S.title||'회식'} 정산] ${S.date}`,`총 ${won(c.total)}`];
+S.rounds.forEach((r,k)=>{if(!(r.food||r.drink))return;const x=c.per[k];
+L.push('',`■ ${k+1}차 ${won(r.food+r.drink)} (결제: ${r.payer?nm(r.payer):'-'})`);
+if(r.food)L.push(` · 음식 ${won(r.food)} → ${x.att.length}명${r.wOn?' 배율대로':''} 나눔`);
+if(r.drink)L.push(` · 술 ${won(r.drink)} → ${x.drk.length}명${r.mix?'':'(전원)'}${r.wOn?' 배율대로':''} 나눔`);
+roundNotes(r,x).forEach(n=>L.push(' · '+n))});
+L.push('','[1인별 부담]');S.people.forEach(p=>{const parts=c.per.map((x,k)=>{const f=x.f[p.id]||0,d=x.d[p.id]||0;return f+d?`${k+1}차 ${fmt(f+d)}${d?`(술 ${fmt(d)})`:''}`:''}).filter(Boolean);
+L.push(`${p.name}: ${won(c.owe[p.id])}`+(parts.length?`\n   ${parts.join(' · ')}`:''))});
+L.push('','[송금]');if(c.tx.length)c.tx.forEach(t=>{const ac=person(t.to).acct;L.push(`${nm(t.from)} → ${nm(t.to)} ${won(t.v)}${S.done[txKey(t)]?' ✔완료':''}`);if(ac)L.push(`   └ ${ac}`)});else L.push('없음');
 return L.join('\n')};
 $('shareTxt').addEventListener('click',()=>{const txt=summary();
 if(navigator.share)navigator.share({text:txt}).catch(err=>{if(err&&err.name!=='AbortError')copy(txt,'공유 대신 복사했습니다. 카톡에 붙여넣으세요')});
 else copy(txt,'복사했습니다. 카톡에 붙여넣으세요')});
-const drawImage=()=>{const c=calc(),cs=getComputedStyle(document.body);const F='system-ui,"Noto Sans KR",sans-serif';
-const rows=[{l:S.title||'회식 정산',s:58,b:900},{l:`${S.date} · 총 ${won(c.total)}`,s:32,m:1},{g:28},{l:'1인별 부담',s:32,b:700,a:1}];
-S.people.forEach(p=>rows.push({l:p.name,r:won(c.owe[p.id]),s:42}));
-rows.push({g:28},{l:'송금',s:32,b:700,a:1});
-if(c.tx.length)c.tx.forEach(t=>{rows.push({l:`${nm(t.from)} → ${nm(t.to)}`,r:won(t.v),s:40,d:!!S.done[txKey(t)]});const ac=person(t.to).acct;if(ac)rows.push({l:ac,s:28,m:1})});else rows.push({l:'보낼 돈이 없습니다',s:36,m:1});
-const Wd=1080,P=72;let h=P*2;rows.forEach(r=>h+=r.g||r.s*1.55);
-const cv=document.createElement('canvas');cv.width=Wd;cv.height=Math.ceil(h);const x=cv.getContext('2d');
-x.fillStyle='#fff4ea';x.fillRect(0,0,Wd,cv.height);x.fillStyle='#e8431c';x.fillRect(0,0,Wd,14);
-let y=P;rows.forEach(r=>{if(r.g){y+=r.g;return}const lh=r.s*1.55;y+=lh;
-x.font=`${r.b||500} ${r.s}px ${F}`;x.fillStyle=r.a?'#e8431c':r.m?'#6f5f58':r.d?'#a99a93':'#1d1310';x.textAlign='left';x.fillText(r.l,P,y-r.s*0.4,r.r?Wd-P*2-360:Wd-P*2);
-if(r.r){x.font=`800 ${r.s}px ${F}`;x.textAlign='right';x.fillText(r.r,Wd-P,y-r.s*0.4)}
-if(r.d){x.strokeStyle='#a99a93';x.lineWidth=3;x.beginPath();x.moveTo(P,y-r.s*0.75);x.lineTo(Wd-P,y-r.s*0.75);x.stroke()}});
-return cv};
+const drawImage=(mk)=>{mk=mk||(()=>document.createElement('canvas'));const c=calc(),F='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
+const C={bg:'#fff4ea',card:'#ffffff',ink:'#1d1310',mute:'#7a6a63',line:'#ecd9cc',acc:'#e8431c',accL:'#fde3d9',ok:'#1f7a4d',okL:'#dcf2e5',off:'#f4ede8',alt:'#fffaf6',food:'#8a6d5e',foodL:'#f1e6df'};
+const R=S.rounds.map((r,k)=>({r,k,x:c.per[k]})).filter(o=>o.r.food||o.r.drink);
+const P=48,NW=170,CW=170,TW=180,BW=210,Wd=Math.max(1080,P*2+NW+CW*R.length+TW+BW);
+const render=(x)=>{let y=0;
+const t=(s,X,Y,sz,w,col,al,mw)=>{x.font=`${w||500} ${sz}px ${F}`;x.fillStyle=col||C.ink;x.textAlign=al||'left';x.textBaseline='alphabetic';mw?x.fillText(s,X,Y,mw):x.fillText(s,X,Y)};
+const tw=(s,sz,w)=>{x.font=`${w||500} ${sz}px ${F}`;return x.measureText(s).width};
+const rr=(X,Y,w,h,r,fill,stroke)=>{x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath();if(fill){x.fillStyle=fill;x.fill()}if(stroke){x.strokeStyle=stroke;x.lineWidth=2;x.stroke()}};
+const pill=(s,X,Y,sz,bg,fg,al)=>{const w=tw(s,sz,700)+sz*1.1,h=sz*1.6;const X0=al==='right'?X-w:X;rr(X0,Y-h*0.78,w,h,h/2,bg);t(s,X0+w/2,Y,sz,700,fg,'center');return w};
+const sec=(s,sub)=>{y+=64;t(s,P,y,34,800,C.ink);if(sub){let sx=Wd-P;sub.slice().reverse().forEach(([lab,bg,fg])=>{sx-=pill(lab,sx,y-4,20,bg,fg,'right')+8})}y+=22};
+x.fillStyle=C.bg;x.fillRect(0,0,Wd,99999);
+/* 헤더 */
+x.fillStyle=C.acc;x.fillRect(0,0,Wd,236);
+t(S.title||'회식 정산',P,P+56,56,900,'#fff','left',Wd-P*2-380);
+const ppl=S.people.length;t(`${S.date}  ·  ${ppl}명  ·  ${R.length}차까지`,P,P+108,28,500,'rgba(255,255,255,.88)');
+t('전체 사용 금액',Wd-P,P+40,24,600,'rgba(255,255,255,.85)','right');t(won(c.total),Wd-P,P+112,64,900,'#fff','right');
+y=236;
+/* 차수별 */
+sec('차수별 내역');
+R.forEach(o=>{const {r,k}=o,xx=o.x,notes=roundNotes(r,xx);const lines=(r.food?1:0)+(r.drink?1:0);const h=84+lines*50+notes.length*40+18;
+rr(P,y,Wd-P*2,h,18,C.card,C.line);x.fillStyle=C.acc;rr(P,y,12,h,6,C.acc);
+let yy=y+52;pill(`${k+1}차`,P+32,yy,24,C.ink,'#fff');t(`결제 ${r.payer?nm(r.payer):'미선택'}`,P+120,yy,26,600,C.mute);t(won(r.food+r.drink),Wd-P-28,yy,34,900,C.ink,'right');
+yy+=24;
+if(r.food){yy+=50;pill('음식',P+32,yy,22,C.foodL,C.food);t(won(r.food),P+130,yy,28,700,C.ink);t(`${xx.att.length}명이 나눔${r.wOn?' · 배율 적용':''}`,Wd-P-28,yy,24,500,C.mute,'right')}
+if(r.drink){yy+=50;pill('술',P+32,yy,22,C.accL,C.acc);t(won(r.drink),P+130,yy,28,700,C.ink);t(`${xx.drk.length}명이 나눔${r.mix?'':' (전원)'}${r.wOn?' · 배율 적용':''}`,Wd-P-28,yy,24,500,C.mute,'right')}
+notes.forEach(n=>{yy+=40;t('· '+n,P+32,yy,24,500,n.startsWith('술')?C.acc:C.ink,'left',Wd-P*2-60)});
+y+=h+14});
+/* 표 */
+sec('1인별 부담',[['술 포함',C.accL,C.acc],['×배율',C.ink,'#fff'],['불참',C.off,C.mute]]);
+const cols=[NW,...R.map(()=>CW),TW,BW],TWid=cols.reduce((a,b)=>a+b,0),X0=P+((Wd-P*2)-TWid)/2;
+const cx=i=>X0+cols.slice(0,i).reduce((a,b)=>a+b,0);
+rr(X0,y,TWid,64,14,C.ink);const hd=['이름',...R.map(o=>`${o.k+1}차`),'합계','정산'];
+hd.forEach((s,i)=>t(s,i===0?cx(i)+22:cx(i)+cols[i]/2,y+42,26,700,'#fff',i===0?'left':'center'));
+y+=64;const RH=92;
+S.people.forEach((p,ri)=>{x.fillStyle=ri%2?C.alt:C.card;x.fillRect(X0,y,TWid,RH);x.fillStyle=C.line;x.fillRect(X0,y+RH-2,TWid,2);
+t(p.name,cx(0)+22,y+56,30,800,C.ink,'left',NW-30);
+R.forEach((o,j)=>{const i=j+1,X=cx(i),inn=o.x.att.includes(p.id),f=o.x.f[p.id]||0,d=o.x.d[p.id]||0;
+if(!inn){x.fillStyle=C.off;x.fillRect(X+4,y+6,CW-8,RH-14);t('불참',X+CW/2,y+56,24,600,'#b9aaa2','center');return}
+const wv=o.r.wOn?(o.r.w[p.id]??1):1,two=d||wv!==1;
+t(fmt(f+d),X+CW/2,y+(two?46:56),30,800,C.ink,'center',CW-16);
+if(two){const ds=d?'술 '+fmt(d):'',pw=wv!==1?tw('×'+wv,16,700)+16+(d?6:0):0,dw=d?tw(ds,20,700):0;let sx=X+CW/2-(pw+dw)/2;
+if(wv!==1){pill('×'+wv,sx,y+76,16,C.ink,'#fff');sx+=pw}if(d)t(ds,sx,y+77,20,700,C.acc,'left')}});
+const ti=R.length+1;x.fillStyle='rgba(232,67,28,.06)';x.fillRect(cx(ti),y,TW,RH-2);t(fmt(c.owe[p.id]),cx(ti)+TW/2,y+58,32,900,C.ink,'center',TW-16);
+const b=c.bal[p.id],bi=ti+1,BX=cx(bi);
+if(b>0){rr(BX+12,y+12,BW-24,RH-26,14,C.okL);t('받을 돈',BX+BW/2,y+40,19,700,C.ok,'center');t('+'+fmt(b),BX+BW/2,y+70,28,900,C.ok,'center',BW-36)}
+else if(b<0){rr(BX+12,y+12,BW-24,RH-26,14,C.accL);t('보낼 돈',BX+BW/2,y+40,19,700,C.acc,'center');t('-'+fmt(-b),BX+BW/2,y+70,28,900,C.acc,'center',BW-36)}
+else t('정산 끝',BX+BW/2,y+56,24,700,C.mute,'center');
+y+=RH});
+x.strokeStyle=C.line;x.lineWidth=2;x.strokeRect(X0,y-RH*S.people.length-64,TWid,RH*S.people.length+64);
+/* 송금 */
+sec('송금 정리');
+if(!c.tx.length){rr(P,y,Wd-P*2,80,16,C.card,C.line);t('보낼 돈이 없습니다',P+28,y+50,28,600,C.mute);y+=80}
+c.tx.forEach(tr=>{const ac=person(tr.to).acct,dn=!!S.done[txKey(tr)],h=ac?112:84;
+rr(P,y,Wd-P*2,h,16,dn?C.off:C.card,C.line);
+const cyy=y+42;x.beginPath();x.arc(P+46,cyy,20,0,Math.PI*2);if(dn){x.fillStyle=C.ok;x.fill();t('✓',P+46,cyy+9,24,900,'#fff','center')}else{x.strokeStyle=C.line;x.lineWidth=3;x.stroke()}
+const col=dn?'#a99a93':C.ink;t(nm(tr.from),P+86,y+52,30,800,col);const w1=tw(nm(tr.from),30,800);t('→',P+98+w1,y+52,28,700,C.acc);t(nm(tr.to),P+140+w1,y+52,30,800,col);
+t(won(tr.v),Wd-P-28,y+54,34,900,dn?'#a99a93':C.acc,'right');if(dn)pill('완료',Wd-P-28-tw(won(tr.v),34,900)-20,y+50,18,C.ok,'#fff','right');
+if(ac)t(ac,P+86,y+92,24,500,C.mute,'left',Wd-P*2-120);
+y+=h+12});
+y+=40;t('차수별 회식 정산 · 1원 단위 나머지는 결제자 부담',Wd/2,y,20,500,'#b9aaa2','center');y+=P;
+return y};
+const m=mk();m.width=Wd;m.height=10;const h=render(m.getContext('2d'));const cv=mk();cv.width=Wd;cv.height=Math.ceil(h);render(cv.getContext('2d'));return cv};
+window.__drawImage=drawImage;
 $('shareImg').addEventListener('click',()=>{const cv=drawImage();cv.toBlob(b=>{if(!b){toast('이미지를 만들지 못했습니다');return}
 const f=new File([b],'회식정산.png',{type:'image/png'});
 if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(err=>{if(err&&err.name!=='AbortError')toast('이미지 공유가 막혔습니다')});
