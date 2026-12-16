@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>차수별 회식 정산</title>
+<meta name="claude:search" content="A group dinner bill splitter for multi-round outings (1st, 2nd, 3rd round). For each round you enter the food total and the alcohol total, check who attended and who drank, and pick who paid. Food is shared by everyone present in that round, alcohol only by those who drank; the page totals each person across rounds and lists who should send how much to whom. Warm restaurant-receipt look, like a Dutch-pay or settle-up app.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#e8431c">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff4ea,#1b1311);--card:light-dark(#fff,#271c19);--ink:light-dark(#1d1310,#f6ece6);--mute:light-dark(#6f5f58,#b3a39c);--line:light-dark(#ecd9cc,#3d2e29);--acc:#e8431c;--drk:light-dark(#2f63c9,#7fa6ff);--ok:light-dark(#1f7a4d,#6fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Noto Sans KR",sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:20px 16px 56px}
+h1{font-size:34px;line-height:1.05;font-weight:900;margin:4px 0 6px}
+h2{font-size:20px;margin:28px 0 10px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select{width:100%;min-height:48px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.sub{color:var(--mute);margin:0 0 4px}
+.sample{font-size:13px;color:var(--mute);margin:0}
+.add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.btn{min-height:48px;padding:0 18px;border:0;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:2px;padding-left:14px;border:1px solid var(--line);border-radius:22px;background:var(--card)}
+.chip button{min-width:40px;min-height:40px;border:0;background:none;color:var(--mute);font-size:18px}
+</style>
+<h1>차수별 회식 정산</h1>
+<p class="sub">음식값은 그 차수 참여자 모두, 술값은 그 차수에 마신 사람만 나눠 냅니다.</p>
+
+<h2>참여자</h2>
+<form class="add" id="addf"><input id="newname" placeholder="이름 입력" autocomplete="off" maxlength="12"><button class="btn">추가</button></form>
+<div class="chips" id="people"></div>
+
+<style>
+.tabs{display:flex;gap:4px;margin-top:4px;overflow-x:auto}
+.tabs button{flex:1 0 auto;min-height:46px;min-width:64px;padding:0 14px;border:1px solid var(--line);border-radius:10px 10px 0 0;border-bottom:0;background:var(--bg);font-weight:700;color:var(--mute)}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--acc)}
+.tabs .plus{flex:0 0 auto;color:var(--ink)}
+.round{background:var(--card);border:1px solid var(--line);border-radius:0 0 14px 14px;padding:4px 14px 14px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ppl{margin:14px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.ppl li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.tg{min-height:44px;min-width:64px;padding:0 10px;border:1px solid var(--line);border-radius:22px;background:none;color:var(--mute);font-size:14px}
+.tg[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.tg.d[aria-pressed=true]{background:var(--drk);border-color:var(--drk);color:light-dark(#fff,#0d1a33)}
+.tg:disabled{opacity:.35}
+.rsum{margin:12px 0 0;font-size:14px;color:var(--mute)}
+.rsum b{color:var(--ink)}
+.warn{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:light-dark(#fde3d9,#4a1f14);color:light-dark(#8a2209,#ffb69c);font-size:14px}
+.rm{margin-top:12px;min-height:44px;border:0;background:none;color:var(--mute);text-decoration:underline;font-size:14px;padding:0}
+</style>
+<h2>차수별 금액</h2>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div class="round" id="round"></div>
+
+<style>
+.res{display:grid;gap:8px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.pc .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pc .nm{font-weight:700;font-size:18px}
+.pc .tot{font-size:26px;font-weight:900}
+.pc .br{font-size:14px;color:var(--mute);margin-top:2px}
+.pc .br span{display:inline-block;margin-right:10px}
+.pc .bal{margin-top:6px;font-size:14px}
+.give{color:var(--acc);font-weight:700}.get{color:var(--ok);font-weight:700}
+.big{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:14px 16px;border-radius:14px;background:var(--ink);color:var(--bg);margin-bottom:8px}
+.big b{font-size:30px;font-weight:900}
+.tx{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.tx li{display:flex;justify-content:space-between;gap:10px;padding:14px;border-top:1px solid var(--line);font-size:17px}
+.tx li:first-child{border-top:0}
+.tx b{font-weight:900}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ghost{min-height:48px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-weight:500}
+.ghost.danger{color:var(--acc)}
+.note{font-size:13px;color:var(--mute);margin-top:12px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+</style>
+<h2>1인별 합계</h2>
+<div id="big"></div>
+<div class="res" id="res"></div>
+<h2>송금 정리</h2>
+<ul class="tx" id="tx"></ul>
+<div class="acts">
+<button class="btn" id="copy">결과 복사</button>
+<button class="ghost" id="sample">예시 불러오기</button>
+<button class="ghost danger" id="reset">전체 초기화</button>
+</div>
+<p class="note" id="samplenote">처음 보이는 이름과 금액은 예시입니다. 전체 초기화 후 직접 입력하세요.</p>
+<p class="note">나누어 떨어지지 않는 1원 단위 나머지는 그 차수 결제자가 먼저 부담하도록 배분합니다.</p>
+</main>
+<div id="toast"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
+const KEY='dutch.v1';
+const sample=()=>{const names=['민수','지영','현우','수진','태호'];const people=names.map((n,i)=>({id:'p'+(i+1),name:n}));
+const R=(food,drink,payer,att,drk)=>({food,drink,payer,att:Object.fromEntries(att.map(i=>['p'+i,true])),drk:Object.fromEntries(drk.map(i=>['p'+i,true]))});
+return{seq:6,sample:true,people,rounds:[R(120000,48000,'p1',[1,2,3,4,5],[1,3,5]),R(45000,60000,'p2',[1,2,3,5],[1,2,3]),R(18000,24000,'p3',[1,3],[1,3])]}};
+const blank=()=>({seq:1,sample:false,people:[],rounds:[0,1,2].map(()=>({food:0,drink:0,payer:'',att:{},drk:{}}))});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.people)||!Array.isArray(S.rounds))S=sample();
+let cur=0;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let tt;const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1400)};
+
+const split=(total,ids,payer)=>{const out={};const n=ids.length;if(!n||!total)return out;
+const order=ids.includes(payer)?[payer,...ids.filter(i=>i!==payer)]:ids;const base=Math.floor(total/n),rem=total-base*n;
+order.forEach((id,i)=>out[id]=base+(i<rem?1:0));return out};
+
+const calc=()=>{const P=S.people,ids=P.map(p=>p.id);
+const per=S.rounds.map(r=>{const att=ids.filter(i=>r.att[i]),drk=att.filter(i=>r.drk[i]);
+const f=split(r.food,att,r.payer),d=split(r.drink,drk,r.payer);const warn=[];
+if((r.food||r.drink)&&!r.payer)warn.push('결제한 사람을 선택하세요.');
+if(r.food&&!att.length)warn.push('참여자가 없어 음식값이 배분되지 않았습니다.');
+if(r.drink&&!drk.length)warn.push('술 마신 사람이 없어 술값이 배분되지 않았습니다.');
+return{att,drk,f,d,warn}});
+const owe={},paid={};ids.forEach(i=>{owe[i]=0;paid[i]=0});
+per.forEach((x,k)=>{ids.forEach(i=>owe[i]+=(x.f[i]||0)+(x.d[i]||0));const r=S.rounds[k];if(r.payer&&paid[r.payer]!==undefined)paid[r.payer]+=r.food+r.drink});
+const bal={};ids.forEach(i=>bal[i]=paid[i]-owe[i]);
+const cr=ids.filter(i=>bal[i]>0).map(i=>({i,v:bal[i]})).sort((a,b)=>b.v-a.v);
+const db=ids.filter(i=>bal[i]<0).map(i=>({i,v:-bal[i]})).sort((a,b)=>b.v-a.v);
+const tx=[];let a=0,b=0;while(a<db.length&&b<cr.length){const m=Math.min(db[a].v,cr[b].v);if(m>0)tx.push({from:db[a].i,to:cr[b].i,v:m});db[a].v-=m;cr[b].v-=m;if(!db[a].v)a++;if(!cr[b].v)b++}
+return{per,owe,paid,bal,tx}};
+const nm=id=>(S.people.find(p=>p.id===id)||{name:'?'}).name;
+
+const drawPeople=()=>{$('people').innerHTML=S.people.length?S.people.map(p=>`<span class="chip">${esc(p.name)}<button data-del="${p.id}" aria-label="${esc(p.name)} 삭제">×</button></span>`).join(''):'<span class="sample">참여자를 먼저 추가하세요.</span>';$('samplenote').hidden=!S.sample};
+const drawTabs=()=>{$('tabs').innerHTML=S.rounds.map((r,i)=>`<button role="tab" data-tab="${i}" aria-selected="${i===cur}">${i+1}차</button>`).join('')+(S.rounds.length<6?'<button class="plus" id="addr" aria-label="차수 추가">＋</button>':'')};
+const drawRound=()=>{const r=S.rounds[cur];
+$('round').innerHTML=`<div class="g2"><div><label for="food">음식 합계</label><input id="food" class="num" type="number" inputmode="numeric" min="0" value="${r.food||''}" placeholder="0"></div>
+<div><label for="drink">술 합계</label><input id="drink" class="num" type="number" inputmode="numeric" min="0" value="${r.drink||''}" placeholder="0"></div></div>
+<label for="payer">결제한 사람</label><select id="payer"><option value="">선택</option>${S.people.map(p=>`<option value="${p.id}"${p.id===r.payer?' selected':''}>${esc(p.name)}</option>`).join('')}</select>
+<ul class="ppl">${S.people.map(p=>{const a=!!r.att[p.id],d=a&&!!r.drk[p.id];return `<li><span>${esc(p.name)}</span><button class="tg" data-att="${p.id}" aria-pressed="${a}">${a?'참여':'불참'}</button><button class="tg d" data-drk="${p.id}" aria-pressed="${d}"${a?'':' disabled'}>${d?'술 O':'술 X'}</button></li>`}).join('')}</ul>
+<div id="rinfo"></div>${S.rounds.length>1?`<button class="rm" id="rmr">${cur+1}차 삭제</button>`:''}`;
+drawInfo()};
+const drawInfo=()=>{const x=calc().per[cur],r=S.rounds[cur];
+const fv=x.att.length?Object.values(x.f):[],dv=x.drk.length?Object.values(x.d):[];
+const rng=v=>!v.length?'—':Math.min(...v)===Math.max(...v)?won(v[0]):won(Math.min(...v))+'~'+won(Math.max(...v));
+$('rinfo').innerHTML=`<p class="rsum num">음식 <b>${x.att.length}명</b> · 1인 <b>${rng(fv)}</b><br>술 <b>${x.drk.length}명</b> · 1인 <b>${rng(dv)}</b><br>이 차수 합계 <b>${won(r.food+r.drink)}</b></p>`+x.warn.map(w=>`<p class="warn">${w}</p>`).join('')};
+const drawRes=()=>{const c=calc();const total=S.rounds.reduce((s,r)=>s+r.food+r.drink,0);
+$('big').innerHTML=`<div class="big"><span>전체 사용 금액</span><b class="num">${won(total)}</b></div>`;
+$('res').innerHTML=S.people.map(p=>{const br=c.per.map((x,k)=>{const f=x.f[p.id]||0,d=x.d[p.id]||0;return f+d?`<span>${k+1}차 ${won(f+d)}${d?` (술 ${won(d)})`:''}</span>`:''}).join('');
+const b=c.bal[p.id];const bl=b>0?`<span class="get">${won(b)} 받을 돈</span>`:b<0?`<span class="give">${won(-b)} 보낼 돈</span>`:'정산 완료';
+return `<div class="pc"><div class="top"><span class="nm">${esc(p.name)}</span><span class="tot num">${won(c.owe[p.id])}</span></div><div class="br num">${br||'<span>부담 없음</span>'}</div><div class="bal num">낸 돈 ${won(c.paid[p.id])} · ${bl}</div></div>`}).join('')||'<p class="sample">참여자를 추가하면 결과가 나옵니다.</p>';
+$('tx').innerHTML=c.tx.length?c.tx.map(t=>`<li class="num"><span>${esc(nm(t.from))} → ${esc(nm(t.to))}</span><b>${won(t.v)}</b></li>`).join(''):'<li><span>보낼 돈이 없습니다.</span></li>'};
+const all=()=>{drawPeople();drawTabs();drawRound();drawRes();save()};
+
+$('addf').addEventListener('submit',e=>{e.preventDefault();const n=$('newname').value.trim();if(!n)return;
+if(S.people.some(p=>p.name===n)){toast('같은 이름이 있습니다');return}
+const id='p'+(S.seq++);S.people.push({id,name:n});S.rounds.forEach(r=>r.att[id]=true);S.sample=false;$('newname').value='';all();$('newname').focus()});
+$('people').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const id=b.dataset.del;
+S.people=S.people.filter(p=>p.id!==id);S.rounds.forEach(r=>{delete r.att[id];delete r.drk[id];if(r.payer===id)r.payer=''});all()});
+$('tabs').addEventListener('click',e=>{const t=e.target.closest('[data-tab]');if(t){cur=+t.dataset.tab;drawTabs();drawRound();return}
+if(e.target.closest('#addr')){S.rounds.push({food:0,drink:0,payer:'',att:Object.fromEntries(S.people.map(p=>[p.id,true])),drk:{}});cur=S.rounds.length-1;all()}});
+$('round').addEventListener('input',e=>{const r=S.rounds[cur],t=e.target;
+if(t.id==='food'||t.id==='drink'){r[t.id]=Math.max(0,Math.round(+t.value||0))}else if(t.id==='payer'){r.payer=t.value}else return;
+drawInfo();drawRes();save()});
+$('round').addEventListener('click',e=>{const r=S.rounds[cur];const a=e.target.closest('[data-att]'),d=e.target.closest('[data-drk]');
+if(a){const id=a.dataset.att;r.att[id]=!r.att[id];if(!r.att[id])r.drk[id]=false}else if(d){const id=d.dataset.drk;r.drk[id]=!r.drk[id]}
+else if(e.target.closest('#rmr')){if(!confirmRm){confirmRm=true;e.target.textContent='한 번 더 누르면 삭제';setTimeout(()=>{confirmRm=false;const b=$('rmr');if(b)b.textContent=(cur+1)+'차 삭제'},2500);return}
+confirmRm=false;S.rounds.splice(cur,1);cur=Math.max(0,cur-1)}else return;all()});
+let confirmRm=false,confirmReset=false;
+$('reset').addEventListener('click',e=>{if(!confirmReset){confirmReset=true;e.target.textContent='한 번 더 누르면 초기화';setTimeout(()=>{confirmReset=false;e.target.textContent='전체 초기화'},2500);return}
+confirmReset=false;e.target.textContent='전체 초기화';S=blank();cur=0;all();toast('초기화했습니다')});
+$('sample').addEventListener('click',()=>{S=sample();cur=0;all();toast('예시를 불러왔습니다')});
+$('copy').addEventListener('click',()=>{const c=calc();const L=['[회식 정산]'];
+S.rounds.forEach((r,k)=>L.push(`${k+1}차: 음식 ${won(r.food)} / 술 ${won(r.drink)} (결제 ${r.payer?nm(r.payer):'-'})`));
+L.push('','[1인별 부담]');S.people.forEach(p=>L.push(`${p.name}: ${won(c.owe[p.id])}`));
+L.push('','[송금]');if(c.tx.length)c.tx.forEach(t=>L.push(`${nm(t.from)} → ${nm(t.to)} ${won(t.v)}`));else L.push('없음');
+const txt=L.join('\n');if(!navigator.clipboard){toast('복사가 지원되지 않습니다');return}
+navigator.clipboard.writeText(txt).then(()=>toast('복사했습니다. 카톡에 붙여넣으세요')).catch(()=>toast('복사가 막혔습니다'))});
+all();
+}
+</script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
+</body>
+</html>
