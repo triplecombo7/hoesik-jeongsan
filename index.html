@@ -41,6 +41,11 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 .x{min-width:44px;min-height:44px;border:0;background:none;color:var(--mute);font-size:20px}
 .cnt{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 0;font-weight:700}
 .cnt small{font-weight:400;color:var(--mute);font-size:13px}
+.sw{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;min-height:56px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-align:start;font-weight:700}
+.sw small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.sw i{flex:none;width:48px;height:28px;border-radius:14px;background:var(--line);position:relative;transition:background .15s}
+.sw i::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked=true] i{background:var(--acc)}.sw[aria-checked=true] i::after{transform:translateX(20px)}
 .empty{padding:14px 0;color:var(--mute);font-size:14px;border-bottom:1px solid var(--line)}
 </style>
 <h1>차수별 회식 정산</h1>
@@ -114,11 +119,12 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
 const KEY='dutch.v1';
 const sample=()=>{const names=['민수','지영','현우','수진','태호'];const people=names.map((n,i)=>({id:'p'+(i+1),name:n}));
-const R=(food,drink,payer,att,drk)=>({food,drink,payer,att:Object.fromEntries(att.map(i=>['p'+i,true])),drk:Object.fromEntries(drk.map(i=>['p'+i,true]))});
+const R=(food,drink,payer,att,drk)=>({food,drink,payer,att:Object.fromEntries(att.map(i=>['p'+i,true])),drk:Object.fromEntries(drk.map(i=>['p'+i,true])),mix:drk.length<att.length});
 return{seq:6,sample:true,people,rounds:[R(120000,48000,'p1',[1,2,3,4,5],[1,3,5]),R(45000,60000,'p2',[1,2,3,5],[1,2,3]),R(18000,24000,'p3',[1,3],[1,3])]}};
 const blank=()=>({seq:1,sample:false,people:[],rounds:[0,1,2].map(()=>({food:0,drink:0,payer:'',att:{},drk:{}}))});
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!Array.isArray(S.people)||!Array.isArray(S.rounds))S=sample();
+S.rounds.forEach(r=>{if(r.mix===undefined)r.mix=S.people.some(p=>r.att[p.id]&&!r.drk[p.id])});
 let cur=0;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let tt;const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1400)};
@@ -128,7 +134,7 @@ const order=ids.includes(payer)?[payer,...ids.filter(i=>i!==payer)]:ids;const ba
 order.forEach((id,i)=>out[id]=base+(i<rem?1:0));return out};
 
 const calc=()=>{const P=S.people,ids=P.map(p=>p.id);
-const per=S.rounds.map(r=>{const att=ids.filter(i=>r.att[i]),drk=att.filter(i=>r.drk[i]);
+const per=S.rounds.map(r=>{const att=ids.filter(i=>r.att[i]),drk=r.mix?att.filter(i=>r.drk[i]):att;
 const f=split(r.food,att,r.payer),d=split(r.drink,drk,r.payer);const warn=[];
 if((r.food||r.drink)&&!r.payer)warn.push('결제한 사람을 선택하세요.');
 if(r.food&&!att.length)warn.push('참여자가 없어 음식값이 배분되지 않았습니다.');
@@ -155,8 +161,9 @@ $('round').innerHTML=`<div class="g2"><div><label for="food">음식 합계</labe
 <div><label for="drink">술 합계</label><input id="drink" class="num" type="number" inputmode="numeric" min="0" value="${r.drink||''}" placeholder="0"></div></div>
 <label for="payer">결제한 사람</label><select id="payer"><option value="">선택</option>${S.people.map(p=>`<option value="${p.id}"${p.id===r.payer?' selected':''}>${esc(p.name)}</option>`).join('')}</select>
 ${(()=>{const mem=S.people.filter(p=>r.att[p.id]),oth=S.people.filter(p=>!r.att[p.id]);
-return `<p class="cnt"><span>${cur+1}차 참여자 ${mem.length}명</span><small>× 누르면 ${cur+1}차${cur<S.rounds.length-1?'부터':''} 빠짐</small></p>
-<ul class="ppl">${mem.length?mem.map(p=>{const d=!!r.drk[p.id];return `<li><span>${esc(p.name)}</span><button class="tg d" data-drk="${p.id}" aria-pressed="${d}">${d?'술 O':'술 X'}</button><button class="x" data-out="${p.id}" aria-label="${esc(p.name)} 빼기">×</button></li>`}).join(''):`<li class="empty">${cur===0?'이름을 추가하세요. 1차 인원은 이후 차수로 이어집니다.':'아직 참여자가 없습니다.'}</li>`}</ul>
+return `<button type="button" class="sw" id="mix" role="switch" aria-checked="${!!r.mix}"><span>술 안 마신 사람 있음<small>${r.mix?'아래에서 안 마신 사람을 술 X로 바꾸세요':'꺼져 있으면 전원이 술값을 나눕니다'}</small></span><i></i></button>
+<p class="cnt"><span>${cur+1}차 참여자 ${mem.length}명</span><small>× 누르면 ${cur+1}차${cur<S.rounds.length-1?'부터':''} 빠짐</small></p>
+<ul class="ppl">${mem.length?mem.map(p=>{const d=!!r.drk[p.id];return `<li><span>${esc(p.name)}</span>${r.mix?`<button class="tg d" data-drk="${p.id}" aria-pressed="${d}">${d?'술 O':'술 X'}</button>`:'<span></span>'}<button class="x" data-out="${p.id}" aria-label="${esc(p.name)} 빼기">×</button></li>`}).join(''):`<li class="empty">${cur===0?'이름을 추가하세요. 1차 인원은 이후 차수로 이어집니다.':'아직 참여자가 없습니다.'}</li>`}</ul>
 <form class="add" id="addf" style="margin-top:12px"><input id="newname" placeholder="${cur===0?'이름 입력':(cur+1)+'차부터 합류한 사람'}" autocomplete="off" maxlength="12"><button class="btn">추가</button></form>
 ${oth.length?`<p class="lbl">다른 차수 인원 다시 넣기</p><div class="chips">${oth.map(p=>`<button class="chip" data-back="${p.id}">＋ ${esc(p.name)}</button>`).join('')}</div>`:''}`})()}
 <div id="rinfo"></div>${S.rounds.length>1?`<button class="rm" id="rmr">${cur+1}차 삭제</button>`:''}`;
@@ -164,7 +171,7 @@ drawInfo()};
 const drawInfo=()=>{const x=calc().per[cur],r=S.rounds[cur];
 const fv=x.att.length?Object.values(x.f):[],dv=x.drk.length?Object.values(x.d):[];
 const rng=v=>!v.length?'—':Math.min(...v)===Math.max(...v)?won(v[0]):won(Math.min(...v))+'~'+won(Math.max(...v));
-$('rinfo').innerHTML=`<p class="rsum num">음식 <b>${x.att.length}명</b> · 1인 <b>${rng(fv)}</b><br>술 <b>${x.drk.length}명</b> · 1인 <b>${rng(dv)}</b><br>이 차수 합계 <b>${won(r.food+r.drink)}</b></p>`+x.warn.map(w=>`<p class="warn">${w}</p>`).join('')};
+$('rinfo').innerHTML=`<p class="rsum num">음식 <b>${x.att.length}명</b> · 1인 <b>${rng(fv)}</b><br>술 <b>${x.drk.length}명${r.mix?'':' (전원)'}</b> · 1인 <b>${rng(dv)}</b><br>이 차수 합계 <b>${won(r.food+r.drink)}</b></p>`+x.warn.map(w=>`<p class="warn">${w}</p>`).join('')};
 const drawRes=()=>{const c=calc();const total=S.rounds.reduce((s,r)=>s+r.food+r.drink,0);
 $('big').innerHTML=`<div class="big"><span>전체 사용 금액</span><b class="num">${won(total)}</b></div>`;
 $('res').innerHTML=S.people.map(p=>{const br=c.per.map((x,k)=>{const f=x.f[p.id]||0,d=x.d[p.id]||0;return f+d?`<span>${k+1}차 ${won(f+d)}${d?` (술 ${won(d)})`:''}</span>`:''}).join('');
@@ -184,7 +191,8 @@ $('round').addEventListener('input',e=>{const r=S.rounds[cur],t=e.target;
 if(t.id==='food'||t.id==='drink'){r[t.id]=Math.max(0,Math.round(+t.value||0))}else if(t.id==='payer'){r.payer=t.value}else return;
 drawInfo();drawRes();save()});
 $('round').addEventListener('click',e=>{const r=S.rounds[cur];const d=e.target.closest('[data-drk]'),o=e.target.closest('[data-out]'),b=e.target.closest('[data-back]');
-if(d){const id=d.dataset.drk;r.drk[id]=!r.drk[id]}
+if(e.target.closest('#mix')){r.mix=!r.mix;if(r.mix)S.people.forEach(p=>{if(r.att[p.id]&&r.drk[p.id]===undefined)r.drk[p.id]=true})}
+else if(d){const id=d.dataset.drk;r.drk[id]=!r.drk[id]}
 else if(o){leaveFrom(cur,o.dataset.out);prune()}
 else if(b){joinFrom(cur,b.dataset.back)}
 else if(e.target.closest('#rmr')){if(!confirmRm){confirmRm=true;e.target.textContent='한 번 더 누르면 삭제';setTimeout(()=>{confirmRm=false;const x=$('rmr');if(x)x.textContent=(cur+1)+'차 삭제'},2500);return}
