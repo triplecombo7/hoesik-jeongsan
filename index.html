@@ -147,7 +147,7 @@ const drawPeople=()=>{$('samplenote').hidden=!S.sample;$('samplenote2').textCont
 const inRound=(k,id)=>!!S.rounds[k].att[id];
 const prune=()=>{const gone=S.people.filter(p=>!S.rounds.some(r=>r.att[p.id])).map(p=>p.id);if(!gone.length)return;
 S.people=S.people.filter(p=>!gone.includes(p.id));S.rounds.forEach(r=>gone.forEach(id=>{delete r.att[id];delete r.drk[id];if(r.payer===id)r.payer=''}))};
-const joinFrom=(k,id)=>{for(let i=k;i<S.rounds.length;i++)S.rounds[i].att[id]=true};
+const joinFrom=(k,id)=>{for(let i=k;i<S.rounds.length;i++){S.rounds[i].att[id]=true;S.rounds[i].drk[id]=true}};
 const leaveFrom=(k,id)=>{for(let i=k;i<S.rounds.length;i++){S.rounds[i].att[id]=false;S.rounds[i].drk[id]=false}};
 const drawTabs=()=>{$('tabs').innerHTML=S.rounds.map((r,i)=>`<button role="tab" data-tab="${i}" aria-selected="${i===cur}">${i+1}차</button>`).join('')+(S.rounds.length<6?'<button class="plus" id="addr" aria-label="차수 추가">＋</button>':'')};
 const drawRound=()=>{const r=S.rounds[cur];
@@ -179,7 +179,7 @@ if(ex){if(inRound(cur,ex.id)){toast('이미 이 차수에 있습니다');return}
 else{const id='p'+(S.seq++);S.people.push({id,name:n});joinFrom(cur,id)}
 S.sample=false;all();$('newname').focus()});
 $('tabs').addEventListener('click',e=>{const t=e.target.closest('[data-tab]');if(t){cur=+t.dataset.tab;drawTabs();drawRound();return}
-if(e.target.closest('#addr')){const prev=S.rounds[S.rounds.length-1];S.rounds.push({food:0,drink:0,payer:'',att:Object.fromEntries(S.people.filter(p=>prev.att[p.id]).map(p=>[p.id,true])),drk:{}});cur=S.rounds.length-1;all()}});
+if(e.target.closest('#addr')){const prev=S.rounds[S.rounds.length-1];S.rounds.push({food:0,drink:0,payer:'',att:Object.fromEntries(S.people.filter(p=>prev.att[p.id]).map(p=>[p.id,true])),drk:Object.fromEntries(S.people.filter(p=>prev.att[p.id]).map(p=>[p.id,true]))});cur=S.rounds.length-1;all()}});
 $('round').addEventListener('input',e=>{const r=S.rounds[cur],t=e.target;
 if(t.id==='food'||t.id==='drink'){r[t.id]=Math.max(0,Math.round(+t.value||0))}else if(t.id==='payer'){r.payer=t.value}else return;
 drawInfo();drawRes();save()});
